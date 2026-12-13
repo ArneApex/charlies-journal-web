@@ -112,12 +112,12 @@ export function sheetHtml(s) {
       + `<label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="e.g. colour, rash">${esc(s.note)}</textarea></label>`;
   } else if (s.kind === 'notes') {
     title = s.original ? 'Edit note' : 'Add note';
-    body = `<label class="field"><span>Note</span><textarea name="text" rows="4" placeholder="Weight, top-up, something that happened…">${esc(s.text)}</textarea></label>`
+    body = `<label class="field"><span>Note</span><textarea name="text" rows="6" placeholder="Weight, top-up, something that happened…">${esc(s.text)}</textarea></label>`
       + `<div class="frow"><span class="fl">Time</span>${dateInput('day', s.day)}${timeInput('time', s.time)}</div>`
       + '<p class="muted">Shows in the day’s timeline at this time. For reminders or questions that aren’t tied to a time, use the Notes tab.</p>';
   } else {
     title = s.original ? 'Edit note' : 'New note';
-    body = `<label class="field"><span>Note</span><textarea name="text" rows="5" placeholder="e.g. Questions for the nurse">${esc(s.text)}</textarea></label>`;
+    body = `<label class="field"><span>Note</span><textarea name="text" rows="9" placeholder="e.g. Questions for the nurse">${esc(s.text)}</textarea></label>`;
   }
   return '<div class="backdrop" data-act="sheet-cancel"></div>'
     + `<form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}" onsubmit="return false"><div class="grab"></div><h2>${title}</h2>`
