@@ -156,7 +156,13 @@ export function panel(c) {
   const sel = diaperButton(activeDiaper(store.latestDiaper(), now));
   const dbtn = (which, cls, label, word) => `<button class="mid ${cls}${sel === which ? ' sel' : ''}" data-act="diaper" data-arg="${which}">`
     + `${sel === which ? '✓ ' + word : label}</button>`;
-  return `<section class="panel">${top}<div class="btns three">`
+  // Saved here but not confirmed by the server for a couple of seconds: the other phone doesn't
+  // have it yet. Locking the phone now would hold it back until the app is opened again.
+  const s = store.status();
+  const waiting = s.unsentSince && now - s.unsentSince > 2000
+    ? `<div class="sending">${s.online ? 'Sending to the other phone… keep the app open a moment' : 'Offline: this goes to the other phone once you’re back online'}</div>`
+    : '';
+  return `<section class="panel">${waiting}${top}<div class="btns three">`
     + dbtn('pee', 'pee', '💧 Pee', 'Pee') + dbtn('poop', 'poop', '💩 Poop', 'Poop') + dbtn('both', 'poop', '💧💩 Both', 'Both')
     + '</div></section>';
 }

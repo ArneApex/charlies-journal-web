@@ -15,7 +15,9 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
   getDocsFromCache,
@@ -58,6 +60,9 @@ export function createFirebaseStore(config, journalId) {
   const status = { pending: false, fromCache: true, lastSyncMs: 0, error: '', saveError: '', connected: false, since: Date.now() };
   let listenFailed = false;
   let lastSubscribe = 0;
+  // Changes saved on this phone that the server hasn't confirmed yet, and since when.
+  let unsent = 0;
+  let unsentSince = 0;
 
   const col = (kind) => collection(db, 'journals', journalId, kind);
   const journalRef = () => doc(db, 'journals', journalId);
@@ -190,6 +195,32 @@ export function createFirebaseStore(config, journalId) {
     emit();
   }
 
+  /** Counts a save until the server confirms it, so the app can show when something hasn't gone out. */
+  function track(promise) {
+    if (unsent++ === 0) unsentSince = Date.now();
+    setTimeout(emit, 2100);
+    return promise.finally(() => {
+      unsent -= 1;
+      if (unsent === 0) unsentSince = 0;
+      emit();
+    });
+  }
+
+  // iOS pauses the app in the background, and its connection dies with it. Coming back after a
+  // while, start a new connection at once instead of waiting for the old one to time out, so a
+  // feed stopped right after opening the app reaches the other phone straight away.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (user && hiddenAt && Date.now() - hiddenAt > 10000) {
+      disableNetwork(db).then(() => enableNetwork(db)).catch((e) => console.warn(e));
+    }
+    hiddenAt = 0;
+  });
+
   return {
     mode: 'firebase',
     get user() { return user; },
@@ -198,7 +229,7 @@ export function createFirebaseStore(config, journalId) {
     onChange(fn) { listeners.add(fn); },
     signIn: (email, password) => signInWithEmailAndPassword(auth, email.trim(), password),
     signOut: () => signOut(auth),
-    status: () => ({ ...status, online: navigator.onLine }),
+    status: () => ({ ...status, online: navigator.onLine, unsentSince }),
 
     feedsBetween: (a, b) => cache.feedsBetween(a, b),
     diapersBetween: (a, b) => cache.diapersBetween(a, b),
@@ -250,7 +281,7 @@ export function createFirebaseStore(config, journalId) {
       cache.set(kind, full);
       emit();
       const data = { ...toFields(kind, full), updatedMs: full.updatedMs, deleted: false, by: full.by, syncedAt: serverTimestamp() };
-      setDoc(doc(col(kind), obj.id), data).then(saved, (e) => writeFailed(kind, obj.id, e));
+      track(setDoc(doc(col(kind), obj.id), data)).then(saved, (e) => writeFailed(kind, obj.id, e));
     },
 
     remove(kind, id) {
@@ -258,7 +289,7 @@ export function createFirebaseStore(config, journalId) {
       const cur = cache.get(kind, id);
       if (cur) cache.set(kind, { ...cur, deleted: true, updatedMs });
       emit();
-      setDoc(doc(col(kind), id), { deleted: true, updatedMs, by: user?.email || '', syncedAt: serverTimestamp() }, { merge: true })
+      track(setDoc(doc(col(kind), id), { deleted: true, updatedMs, by: user?.email || '', syncedAt: serverTimestamp() }, { merge: true }))
         .then(saved, (e) => writeFailed(kind, id, e));
     },
 

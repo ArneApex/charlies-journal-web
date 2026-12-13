@@ -103,6 +103,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 
 /* The panel at the bottom of Today */
 .panel { background: var(--surface-c); border-radius: 28px 28px 0 0; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+.sending { font-size: 13px; font-weight: 600; color: var(--on-var); text-align: center; margin-bottom: -4px; }
 .btns { display: flex; gap: 10px; }
 .btns.three { gap: 8px; }
 .big { flex: 1; height: 64px; border-radius: 20px; font-size: 17px; font-weight: 600; white-space: pre; }
