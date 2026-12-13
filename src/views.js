@@ -87,10 +87,14 @@ function openNotesChip(memos) {
     + `<span class="cn">${esc(count + open[0].text.replace(/\n/g, ' '))}</span><span class="chev">›</span></button>`;
 }
 
+/** Signed in and online, but the shared journal hasn't answered for a while. */
+const stuck = (s) => s.online && !s.error && s.connected === false && Date.now() - (s.since || 0) > 20000;
+
 function statusBanner(store) {
   const s = store.status();
-  if (s.error) return `<div class="banner err">${esc(s.error)}</div>`;
+  if (s.error || s.saveError) return `<div class="banner err">${esc(s.error || s.saveError)}</div>`;
   if (!s.online) return '<div class="banner">Offline. Everything you log is kept and syncs when you’re back online.</div>';
+  if (stuck(s)) return '<div class="banner err">Can’t reach the shared journal right now, so nothing is syncing. What you log stays on this phone until it can.</div>';
   return '';
 }
 
@@ -249,10 +253,11 @@ export function more(c) {
   const s = store.status();
   const j = store.journal();
   const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-  const sync = s.error ? esc(s.error)
+  const sync = s.error || s.saveError ? esc(s.error || s.saveError)
     : !s.online ? 'Offline. Changes are kept on this phone and sync when you’re back online.'
-      : s.pending ? 'Saving…'
-        : s.lastSyncMs ? 'Up to date with the other phone.' : 'Connecting…';
+      : stuck(s) ? 'Can’t reach the shared journal. If it stays like this while you have internet, something in the Firebase setup is blocking it.'
+        : s.connected === false ? 'Connecting…'
+          : s.pending ? 'Saving…' : 'Connected and up to date.';
   const radio = (value, title, example) => `<button class="radio${(value === 'end') === fromEnd ? ' on' : ''}" data-act="since" data-arg="${value}">`
     + `<span class="rd"></span><span class="rtx"><span class="rt1">${title}</span><span class="rt2">${example}</span></span></button>`;
   return header('More')

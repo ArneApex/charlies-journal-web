@@ -53,7 +53,11 @@ export function createFirebaseStore(config, journalId) {
   let unsubs = [];
   let windowFrom = 0;
   const loaded = new Set();
-  const status = { pending: false, fromCache: true, lastSyncMs: 0, error: '' };
+  // connected: the server has answered since the listeners started; since: when we started waiting.
+  // error is about reading (cleared once the server answers); saveError stays until a save works.
+  const status = { pending: false, fromCache: true, lastSyncMs: 0, error: '', saveError: '', connected: false, since: Date.now() };
+  let listenFailed = false;
+  let lastSubscribe = 0;
 
   const col = (kind) => collection(db, 'journals', journalId, kind);
   const journalRef = () => doc(db, 'journals', journalId);
@@ -65,6 +69,13 @@ export function createFirebaseStore(config, journalId) {
       ? 'This account isn’t allowed to read the journal. Check that its email is in the Firestore rules.'
       : 'Sync problem: ' + (err?.message || err);
     emit();
+  }
+
+  // A listener that fails stops for good, so it's started again a little later (see refresh).
+  function listenError(err) {
+    listenFailed = true;
+    status.connected = false;
+    onError(err);
   }
 
   function merge(kind, d) {
@@ -92,7 +103,12 @@ export function createFirebaseStore(config, journalId) {
     status.fromCache = snap.metadata.fromCache;
     if (!snap.metadata.fromCache) {
       status.error = '';
+      status.connected = true;
       if (!snap.metadata.hasPendingWrites) status.lastSyncMs = Date.now();
+    } else if (status.connected) {
+      // Lost the connection: give it a moment before calling it a problem.
+      status.connected = false;
+      status.since = Date.now();
     }
     emit();
   }
@@ -101,8 +117,12 @@ export function createFirebaseStore(config, journalId) {
     unsubs.forEach((u) => u());
     unsubs = [];
     windowFrom = addDays(startOfDay(Date.now()), -1);
+    listenFailed = false;
+    lastSubscribe = Date.now();
+    status.connected = false;
+    status.since = Date.now();
     const opts = { includeMetadataChanges: true };
-    const watch = (kind, q) => unsubs.push(onSnapshot(q, opts, (s) => applySnap(kind, s), onError));
+    const watch = (kind, q) => unsubs.push(onSnapshot(q, opts, (s) => applySnap(kind, s), listenError));
     // Today and yesterday, live. Older days are loaded when they're opened.
     watch('feeds', query(col('feeds'), where('startMs', '>=', windowFrom)));
     watch('feeds', query(col('feeds'), where('endMs', '==', null)));
@@ -112,7 +132,7 @@ export function createFirebaseStore(config, journalId) {
     unsubs.push(onSnapshot(journalRef(), opts, (s) => {
       cache.journal = s.exists() ? s.data() : {};
       emit();
-    }, onError));
+    }, listenError));
     // The last few feeds, for "time since" when nothing was logged in the last two days.
     getDocs(query(col('feeds'), orderBy('startMs', 'desc'), limit(5)))
       .then((s) => { s.docs.forEach((d) => merge('feeds', d)); emit(); })
@@ -142,12 +162,32 @@ export function createFirebaseStore(config, journalId) {
     return Math.max(Date.now(), (cur?.updatedMs ?? 0) + 1);
   }
 
-  function writeFailed(kind, id, err) {
+  // A refused write is normal when the other phone changed the same entry later (theirs wins).
+  // If the entry isn't on the server at all, the rules are refusing this account instead.
+  async function writeFailed(kind, id, err) {
     console.error('Write failed', kind, id, err);
-    status.error = err?.code === 'permission-denied'
-      ? 'A change wasn’t saved because the other phone changed it more recently.'
-      : 'A change couldn’t be saved: ' + (err?.message || err);
-    refetch(kind, id);
+    if (err?.code === 'permission-denied') {
+      try {
+        const snap = await getDoc(doc(col(kind), id));
+        if (snap.exists() && !snap.metadata.fromCache) {
+          merge(kind, snap);
+          emit();
+          return;
+        }
+      } catch (e) {
+        console.warn(e);
+      }
+      status.saveError = 'This account isn’t allowed to save to the journal. Check that its email is in the Firestore rules.';
+    } else {
+      status.saveError = 'A change couldn’t be saved: ' + (err?.message || err);
+    }
+    emit();
+  }
+
+  function saved() {
+    if (!status.saveError) return;
+    status.saveError = '';
+    emit();
   }
 
   return {
@@ -171,9 +211,15 @@ export function createFirebaseStore(config, journalId) {
     get: (kind, id) => cache.get(kind, id),
     journal: () => cache.journal || {},
 
-    /** Keeps the live window on today and yesterday (call when the app comes back or the day changes). */
+    /**
+     * Keeps the live window on today and yesterday, and restarts listeners that failed (at most
+     * every two minutes). Called when the app comes back and once a minute.
+     */
     refresh() {
-      if (user && addDays(startOfDay(Date.now()), -1) !== windowFrom) subscribe();
+      if (!user) return;
+      const newDay = addDays(startOfDay(Date.now()), -1) !== windowFrom;
+      const retry = listenFailed && Date.now() - lastSubscribe > 120000;
+      if (newDay || retry) subscribe();
     },
 
     /** Loads an older range (a past day or month) into memory: from this phone first, then the server. */
@@ -204,7 +250,7 @@ export function createFirebaseStore(config, journalId) {
       cache.set(kind, full);
       emit();
       const data = { ...toFields(kind, full), updatedMs: full.updatedMs, deleted: false, by: full.by, syncedAt: serverTimestamp() };
-      setDoc(doc(col(kind), obj.id), data).catch((e) => writeFailed(kind, obj.id, e));
+      setDoc(doc(col(kind), obj.id), data).then(saved, (e) => writeFailed(kind, obj.id, e));
     },
 
     remove(kind, id) {
@@ -213,7 +259,7 @@ export function createFirebaseStore(config, journalId) {
       if (cur) cache.set(kind, { ...cur, deleted: true, updatedMs });
       emit();
       setDoc(doc(col(kind), id), { deleted: true, updatedMs, by: user?.email || '', syncedAt: serverTimestamp() }, { merge: true })
-        .catch((e) => writeFailed(kind, id, e));
+        .then(saved, (e) => writeFailed(kind, id, e));
     },
 
     setJournal(fields) {
