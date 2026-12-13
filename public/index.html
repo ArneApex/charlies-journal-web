@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-v="__VERSION__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,11 +15,122 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css?v=__VERSION__">
+<style>
+  /* Enough to show something before the app's own styles and code are in. */
+  html { background: #FFF8F6; color: #524345; }
+  @media (prefers-color-scheme: dark) { html { background: #000000; color: #D7C1C3; } }
+  .boot { font: 16px/1.4 -apple-system, system-ui, sans-serif; text-align: center; padding: 72px 28px 24px; }
+  #boot { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: #FFF8F6; color: #221A1C; padding-top: calc(72px + env(safe-area-inset-top)); }
+  @media (prefers-color-scheme: dark) { #boot { background: #000000; color: #ECE0E1; } }
+  .boot h1 { font-size: 20px; margin: 0 0 8px; }
+  .boot p { margin: 0 0 14px; }
+  .boot button { font: inherit; font-weight: 600; min-width: 200px; margin: 6px; padding: 12px 20px; border-radius: 22px; border: 1px solid #A8464F; background: #A8464F; color: #FFFFFF; }
+  .boot button.alt { background: none; color: #A8464F; }
+  @media (prefers-color-scheme: dark) { .boot button.alt { color: #FFB2B9; border-color: #FFB2B9; } }
+  .boot .diag { margin-top: 22px; font-size: 12px; opacity: .7; white-space: pre-wrap; word-break: break-word; }
+</style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="boot"><p>Opening Charlie’s Journal…</p></div></div>
 <div id="sheet-root"></div>
 <div id="toast-root"></div>
-<script type="module" src="app.js?v=__VERSION__"></script>
+<script>
+/* Runs before the app. If the app's code doesn't load, or the app still hasn't opened after a
+   while, this says so and offers a way out instead of leaving the screen empty. main.js sets
+   __cjReady (and removes the message) once the app shows a real screen, and __cjStep to say what
+   it's waiting for. */
+(function () {
+  var errors = [];
+  window.addEventListener('error', function (e) { errors.push(String(e.message || e)); });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    errors.push('Promise: ' + String((r && (r.message || r.code)) || r));
+  });
+
+  // Throws away the saved copy of the app (not the sign-in or the journal) and loads it again.
+  function repair() {
+    var done = function () { location.reload(); };
+    var jobs = [];
+    try {
+      if (navigator.serviceWorker) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+      if (window.caches) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+    } catch (e) { /* reload anyway */ }
+    Promise.all(jobs).then(done, done);
+    setTimeout(done, 4000);
+  }
+
+  window.__cjStuck = function (why) {
+    if (window.__cjReady) return;
+    if (document.getElementById('boot')) return;
+    var online = navigator.onLine;
+    var diag = [
+      why === 'load' ? 'The app’s code didn’t load' : 'Waiting for: ' + (window.__cjStep || 'the app’s code'),
+      online ? 'Online' : 'Offline',
+      navigator.serviceWorker && navigator.serviceWorker.controller ? 'Saved copy in use' : 'No saved copy in use',
+      'Version ' + (document.documentElement.getAttribute('data-v') || '?'),
+    ].concat(errors.slice(0, 4));
+    // On top of the app, so the app can still take over by itself if it opens after all.
+    var box = document.createElement('div');
+    box.id = 'boot';
+    box.className = 'boot';
+    document.body.appendChild(box);
+    box.innerHTML = '<h1>Charlie’s Journal is taking long to open</h1>'
+      + '<p>' + (online
+        ? 'Tap Try again. If that doesn’t help, tap Repair: it loads the app fresh from the internet. Your sign-in and the journal are kept.'
+        : 'This phone is offline. Connect to Wi‑Fi or mobile data, then tap Try again.') + '</p>'
+      + '<button id="boot-retry">Try again</button><br><button id="boot-repair" class="alt">Repair</button>'
+      + '<div class="diag"></div>';
+    var diagEl = box.querySelector('.diag');
+    diagEl.textContent = diag.join('\n');
+    document.getElementById('boot-retry').onclick = function () { location.reload(); };
+    document.getElementById('boot-repair').onclick = repair;
+
+    // Two quick checks, so a screenshot of this screen says where it's stuck.
+    function probe(name, run) {
+      var line = document.createElement('div');
+      line.textContent = name + ': checking…';
+      diagEl.appendChild(line);
+      var settled = false;
+      var finish = function (text) {
+        if (settled) return;
+        settled = true;
+        line.textContent = name + ': ' + text;
+      };
+      setTimeout(function () { finish('not answering'); }, 5000);
+      try {
+        run(function () { finish('OK'); }, function (e) { finish('error ' + String((e && (e.name || e.message)) || e)); });
+      } catch (e) {
+        finish('error ' + String((e && e.name) || e));
+      }
+    }
+    probe('Phone storage', function (ok, fail) {
+      var r = indexedDB.open('cj-probe', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('p'); };
+      r.onerror = function () { fail(r.error); };
+      r.onblocked = function () { fail('blocked'); };
+      r.onsuccess = function () {
+        var db = r.result;
+        var t = db.transaction('p', 'readwrite');
+        t.objectStore('p').put(Date.now(), 'k');
+        t.oncomplete = function () { db.close(); ok(); };
+        t.onerror = t.onabort = function () { db.close(); fail(t.error); };
+      };
+    });
+    probe('Firebase', function (ok, fail) {
+      fetch('https://firestore.googleapis.com/', { mode: 'no-cors', cache: 'no-store' }).then(ok, fail);
+    });
+  };
+  setTimeout(function () { window.__cjStuck('slow'); }, 12000);
+})();
+</script>
+<script type="module" src="app.js?v=__VERSION__" onerror="window.__cjStuck('load')"></script>
 </body>
 </html>
