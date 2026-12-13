@@ -2,7 +2,7 @@
 
 import { icons } from './icons.js';
 import {
-  activeDiaper, addDays, addMonths, BOTH, currentSide, dayKey, diaperButton, diaperEmoji, diaperLabel, durationMs,
+  activeDiaper, addDays, addMonths, BOTH, canContinue, currentSide, dayKey, diaperButton, diaperEmoji, diaperLabel, durationMs,
   Fmt, gaps, hasDuration, leftNow, otherSide, rightNow, sideLabel, sidesLabel, sinceMs, split, startOfDay, summary,
 } from './logic.js';
 
@@ -136,17 +136,17 @@ export function panel(c) {
       const span = end != null && end > last.startMs
         ? `${Fmt.time(last.startMs)}–${Fmt.time(end)} (${Fmt.dur(end - last.startMs)})` : Fmt.time(last.startMs);
       const side = currentSide(last);
-      const resume = end != null && end > last.startMs && now - end >= 0 && now - end <= 15 * 60000
-        ? '<button class="link" data-act="resume">Stopped by mistake? Resume it</button>' : '';
       info = `<div class="last"><div class="lcol"><div class="lt">Last feed ${span}</div>`
         + `<div class="ls">${fromEnd ? 'Ended' : 'Started'} ${Fmt.ago(now - sinceMs(last, fromEnd))}</div></div>`
-        + (side ? `<div class="lside">ended on ${sideLabel(side)}</div>` : '') + `</div>${resume}`;
+        + (side ? `<div class="lside">ended on ${sideLabel(side)}</div>` : '') + '</div>';
     } else {
       info = '<div class="last"><div class="lt">Start the first feed on the left or right.</div></div>';
     }
+    // Within 10 minutes of a stop, starting again continues the same feed.
+    const verb = canContinue(last, now) ? 'Continue' : 'Start';
     top = info + '<div class="btns">'
-      + '<button class="big feed" data-act="start" data-arg="L"><span class="c-left">▶</span>  Start Left</button>'
-      + '<button class="big feed" data-act="start" data-arg="R"><span class="c-right">▶</span>  Start Right</button></div>';
+      + `<button class="big feed" data-act="start" data-arg="L"><span class="c-left">▶</span>  ${verb} Left</button>`
+      + `<button class="big feed" data-act="start" data-arg="R"><span class="c-right">▶</span>  ${verb} Right</button></div>`;
   }
   // A diaper logged in the last 10 minutes stays selected; another tap changes that diaper.
   const sel = diaperButton(activeDiaper(store.latestDiaper(), now));

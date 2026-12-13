@@ -3,8 +3,8 @@
 import * as V from './views.js';
 import { derive, initSheet, readSheet, sheetHtml } from './sheets.js';
 import {
-  activeDiaper, addDays, addMonths, currentSide, dayText, diaperEmoji, diaperLabel, durationMs, Fmt, leftNow,
-  newFeed, otherSide, resumed, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
+  activeDiaper, addDays, addMonths, canContinue, continued, currentSide, dayText, diaperEmoji, diaperLabel,
+  durationMs, Fmt, leftNow, newFeed, otherSide, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
 } from './logic.js';
 
 const SINCE_KEY = 'cj-since';
@@ -198,6 +198,16 @@ export function startApp(store, { build }) {
         if (currentSide(running) !== side) store.put('feeds', switchTo(running, side, now));
         return;
       }
+      // Within 10 minutes of a stop, starting again continues the same feed.
+      const last = store.latestFeed();
+      if (last && canContinue(last, now)) {
+        store.put('feeds', continued(last, side, now));
+        toast(`Continuing the ${Fmt.time(last.startMs)} feed`, 'Undo', () => {
+          const cur = store.runningFeed();
+          if (cur && cur.id === last.id) store.put('feeds', last);
+        });
+        return;
+      }
       store.put('feeds', newFeed(side, now));
     },
 
@@ -218,12 +228,6 @@ export function startApp(store, { build }) {
         const cur = store.runningFeed();
         if (!cur || cur.id === running.id) store.put('feeds', running);
       });
-    },
-
-    resume() {
-      const last = store.latestFeed();
-      if (!last || store.runningFeed()) return;
-      store.put('feeds', resumed(last, Date.now()));
     },
 
     diaper(which) {

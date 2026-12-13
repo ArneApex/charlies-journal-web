@@ -69,10 +69,30 @@ export function stopped(f, now) {
   return { ...f, endMs: now, leftMs, rightMs, sideSinceMs: null };
 }
 
-/** Picks a feed back up after it was stopped by mistake. The pause still counts in the total. */
-export function resumed(f, now) {
-  const sides = !f.sides || f.sides === BOTH ? 'L' : f.sides;
-  return { ...f, endMs: null, sides, sideSinceMs: now };
+/** How long after a stop a start still continues the same feed (he wanted more after all). */
+export const CONTINUE_MS = 10 * 60000;
+
+/** True when `f` was stopped less than 10 minutes ago, so a start would continue it. */
+export function canContinue(f, now) {
+  return !!f && f.endMs != null && f.endMs > f.startMs && now - f.endMs >= 0 && now - f.endMs <= CONTINUE_MS;
+}
+
+/**
+ * The same feed again, now on `side`. The pause counts in the feed's total time, but not in the
+ * time per side.
+ */
+export function continued(f, side, now) {
+  let leftMs = f.leftMs;
+  let rightMs = f.rightMs;
+  if (leftMs + rightMs === 0) {
+    // Entered by hand on one side: that side had the whole time so far.
+    const sofar = Math.max(0, (f.endMs ?? now) - f.startMs);
+    if (f.sides === 'L') leftMs = sofar;
+    else if (f.sides === 'R') rightMs = sofar;
+  }
+  const known = f.sides === BOTH ? '' : f.sides || '';
+  const sides = known.slice(-1) === side ? known : known + side;
+  return { ...f, endMs: null, sides, leftMs, rightMs, sideSinceMs: now };
 }
 
 /** A finished feed after its times or sides were edited by hand. Keeps the per-side split sensible. */
