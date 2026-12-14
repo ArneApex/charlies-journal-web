@@ -30,6 +30,21 @@ export function startApp(store, { build }) {
   const fromEnd = () => localStorage.getItem(SINCE_KEY) !== 'start';
   const ctx = () => ({ store, now: Date.now(), fromEnd: fromEnd(), build, menu: ui.menu });
 
+  // The time column in the lists: as wide as "00:00 – 00:00" in this phone's font and text size,
+  // so a feed's end time always fits and the rows still line up.
+  function sizeTimeColumn() {
+    const probe = document.createElement('span');
+    probe.className = 'tm';
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:auto';
+    probe.textContent = '00:00 – 00:00';
+    document.body.appendChild(probe);
+    const width = Math.ceil(probe.getBoundingClientRect().width) + 3;
+    probe.remove();
+    if (width > 40) document.documentElement.style.setProperty('--tmw', `${width}px`);
+  }
+  sizeTimeColumn();
+  document.fonts?.ready?.then(sizeTimeColumn);
+
   // ---------- Rendering ----------
 
   function render() {
