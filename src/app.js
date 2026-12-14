@@ -3,7 +3,7 @@
 import * as V from './views.js';
 import { derive, initSheet, readSheet, sheetHtml } from './sheets.js';
 import {
-  activeDiaper, addDays, addMonths, canContinue, continued, currentSide, dayText, diaperEmoji, diaperLabel,
+  activeDiaper, addDays, addMonths, canContinue, continued, currentSide, dayText, diaperLabel,
   durationMs, Fmt, leftNow, newFeed, otherSide, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
 } from './logic.js';
 
@@ -20,6 +20,7 @@ export function startApp(store, { build }) {
     month: startOfMonth(Date.now()),
     showDone: false,
     sheet: null,
+    menu: false, // the + menu on Today
     signin: { email: '', password: '', error: '', busy: false },
   };
   const scrollPos = {};
@@ -27,7 +28,7 @@ export function startApp(store, { build }) {
   let frame = 0;
 
   const fromEnd = () => localStorage.getItem(SINCE_KEY) !== 'start';
-  const ctx = () => ({ store, now: Date.now(), fromEnd: fromEnd(), build });
+  const ctx = () => ({ store, now: Date.now(), fromEnd: fromEnd(), build, menu: ui.menu });
 
   // ---------- Rendering ----------
 
@@ -80,8 +81,16 @@ export function startApp(store, { build }) {
     if (!running) return;
     const clock = appEl.querySelector('[data-live=clock]');
     if (clock) clock.textContent = Fmt.clock(durationMs(running, now));
-    const sp = appEl.querySelector('[data-live=split]');
-    if (sp) sp.textContent = `Left ${Fmt.clock(leftNow(running, now))}  ·  Right ${Fmt.clock(rightNow(running, now))}`;
+    const l = leftNow(running, now);
+    const r = rightNow(running, now);
+    const set = (name, fn) => {
+      const el = appEl.querySelector(`[data-live=${name}]`);
+      if (el) fn(el);
+    };
+    set('left', (el) => { el.textContent = V.sideTime(l); });
+    set('right', (el) => { el.textContent = V.sideTime(r); });
+    set('lbar', (el) => { el.style.flex = l; el.classList.toggle('zero', !l); });
+    set('rbar', (el) => { el.style.flex = r; el.classList.toggle('zero', !r); });
   }, 1000);
 
   document.addEventListener('visibilitychange', () => {
@@ -239,16 +248,21 @@ export function startApp(store, { build }) {
       if (cur) {
         const merged = { ...cur, pee: cur.pee || pee, poop: cur.poop || poop };
         if (merged.pee === cur.pee && merged.poop === cur.poop) {
-          toast(`${diaperEmoji(cur)} ${diaperLabel(cur)} already logged at ${Fmt.time(cur.timeMs)}`);
+          toast(`${diaperLabel(cur)} already logged at ${Fmt.time(cur.timeMs)}`);
           return;
         }
         store.put('diapers', merged);
-        toast(`${diaperEmoji(merged)} Changed to ${diaperLabel(merged).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
+        toast(`Changed to ${diaperLabel(merged).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
         return;
       }
       const d = { id: uuid(), timeMs: now, pee, poop, note: '' };
       store.put('diapers', d);
-      toast(`${diaperEmoji(d)} ${diaperLabel(d)} logged at ${Fmt.time(d.timeMs)}`, 'Undo', () => store.remove('diapers', d.id));
+      toast(`${diaperLabel(d)} logged at ${Fmt.time(d.timeMs)}`, 'Undo', () => store.remove('diapers', d.id));
+    },
+
+    'add-menu'() {
+      ui.menu = !ui.menu;
+      render();
     },
 
     add(arg) {
@@ -363,6 +377,10 @@ export function startApp(store, { build }) {
 
   document.addEventListener('click', (ev) => {
     const el = ev.target.closest('[data-act]');
+    if (ui.menu && el?.dataset.act !== 'add-menu') {
+      ui.menu = false;
+      schedule();
+    }
     if (!el || el.disabled) return;
     const fn = A[el.dataset.act];
     if (fn) {

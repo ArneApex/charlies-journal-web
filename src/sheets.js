@@ -107,7 +107,7 @@ export function sheetHtml(s) {
       + `<label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="e.g. +1 syringe">${esc(s.note)}</textarea></label>`;
   } else if (s.kind === 'diapers') {
     title = s.original ? 'Edit diaper' : 'Add diaper';
-    body = '<div class="chips big">' + chip(s.pee, 'sheet-toggle', 'pee', '💧 Pee') + chip(s.poop, 'sheet-toggle', 'poop', '💩 Poop') + '</div>'
+    body = '<div class="chips big">' + chip(s.pee, 'sheet-toggle', 'pee', 'Pee') + chip(s.poop, 'sheet-toggle', 'poop', 'Poop') + '</div>'
       + `<div class="frow"><span class="fl">Time</span>${dateInput('day', s.day)}${timeInput('time', s.time)}</div>`
       + `<label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="e.g. colour, rash">${esc(s.note)}</textarea></label>`;
   } else if (s.kind === 'notes') {
