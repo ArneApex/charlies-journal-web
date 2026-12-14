@@ -43,9 +43,9 @@ const span = (a, b, side) => `${Fmt.time(a)}<i> – </i>${b == null ? `<span cla
 function summaryRow(s) {
   const lr = s.leftMs + s.rightMs > 0
     ? `<div class="tl lrs">${chip('L')}<span>${Fmt.durShort(s.leftMs)}</span>${chip('R')}<span>${Fmt.durShort(s.rightMs)}</span></div>`
-    : '<div class="tl">no feeds yet</div>';
+    : `<div class="tl">${!s.feeds ? 'no feeds yet' : s.feedMs ? 'sides not noted' : 'times not noted'}</div>`;
   return '<div class="tiles">'
-    + `<div class="tile t-feed"><div class="tv"><b>${s.feeds}</b><span>${s.feeds === 1 ? 'feed' : 'feeds'}${s.feeds ? ' · ' + Fmt.durShort(s.feedMs) : ''}</span></div>${lr}</div>`
+    + `<div class="tile t-feed"><div class="tv"><b>${s.feeds}</b><span>${s.feeds === 1 ? 'feed' : 'feeds'}${s.feeds && s.feedMs ? ' · ' + Fmt.durShort(s.feedMs) : ''}</span></div>${lr}</div>`
     + `<div class="tile"><div class="tv">${dot('pee')}<b>${s.pees}</b></div><div class="tl">pee</div></div>`
     + `<div class="tile"><div class="tv">${dot('poop')}<b>${s.poops}</b></div><div class="tl">poop</div></div></div>`;
 }
@@ -62,7 +62,7 @@ function feedRow(f, now, gapMs, fromEnd, gapAbove) {
     ? `<span class="gap${gapAbove ? ' above' : ''}">${Fmt.durShort(gapMs)}${fromEnd ? ' break' : ' after previous'}</span>` : '';
   return `<button class="row feed${live ? ' live' : ''}" data-act="edit" data-arg="feeds:${esc(f.id)}">${gapAbove ? gap : ''}`
     + `<span class="rmain"><span class="tm">${times}</span><span class="rb">`
-    + `<span class="l1">${chips(f.sides)}${multi ? `<span class="l2">L ${Fmt.durShort(sp[0])} · R ${Fmt.durShort(sp[1])}</span>` : ''}</span>`
+    + `<span class="l1">${f.sides ? chips(f.sides) : '<span>Feed</span>'}${multi ? `<span class="l2">L ${Fmt.durShort(sp[0])} · R ${Fmt.durShort(sp[1])}</span>` : ''}</span>`
     + (f.note.trim() ? `<span class="l3">${esc(f.note)}</span>` : '')
     + `</span>${hasDuration(f) ? `<span class="dur">${Fmt.dur(durationMs(f, now))}</span>` : ''}</span>${gapAbove ? '' : gap}</button>`;
 }
@@ -256,7 +256,7 @@ export function day(c, dayMs) {
   const s = summary(e.feeds, e.diapers, now);
   const isPast = dayMs < startOfDay(now);
   return `<div class="dayhdr"><button class="icon" data-act="day-back" aria-label="Back">${icons.back}</button>`
-    + `<div class="dtitle"><div class="dt">${Fmt.longDate(dayMs)}</div>${age ? `<div class="sub">${esc(age)}</div>` : ''}</div>`
+    + `<div class="dtitle"><div class="dt">${Fmt.dayMonth(dayMs)}</div><div class="sub">${[Fmt.weekday(dayMs), age].filter(Boolean).map(esc).join(' · ')}</div></div>`
     + `<button class="icon" data-act="day-go" data-arg="-1" aria-label="Previous day">${icons.prev}</button>`
     + `<button class="icon" data-act="day-go" data-arg="1" aria-label="Next day"${isPast ? '' : ' disabled'}>${icons.next}</button>`
     + `<button class="icon" data-act="day-share" aria-label="Share this day">${icons.share}</button></div>`

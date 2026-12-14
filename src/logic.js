@@ -285,6 +285,15 @@ export const Fmt = {
     const d = new Date(ms);
     return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   },
+  /** "13 December" */
+  dayMonth(ms) {
+    const d = new Date(ms);
+    return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  },
+  /** "Sunday" */
+  weekday(ms) {
+    return DAYS[new Date(ms).getDay()];
+  },
   /** "December 2026" */
   month(ms) {
     const d = new Date(ms);
