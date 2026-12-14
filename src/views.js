@@ -2,7 +2,7 @@
 
 import { icons } from './icons.js';
 import {
-  activeDiaper, addDays, addMonths, BOTH, canContinue, currentSide, dayKey, diaperButton, diaperLabel, durationMs,
+  activeDiaper, addDays, addMonths, BOTH, canContinue, currentSide, dayKey, diaperLabel, durationMs,
   Fmt, gaps, hasDuration, leftNow, otherSide, rightNow, sideLabel, sinceMs, split, startOfDay, summary,
 } from './logic.js';
 
@@ -230,20 +230,21 @@ export function panel(c) {
       + `<span>${verb} ${sideLabel(side)}${lastSide === side ? '<small>used last</small>' : ''}</span></button>`;
     top = `<div class="btns">${start('L')}${start('R')}</div>`;
   }
-  // A diaper logged in the last 10 minutes stays selected; another tap changes that diaper.
+  // Pee and Poop light up for the diaper of the last 15 minutes: tapping the other one adds it to
+  // that diaper, tapping a lit one takes it off again.
   const active = activeDiaper(store.latestDiaper(), now);
-  const sel = diaperButton(active);
-  const dbtn = (which, mark, word) => `<button class="mid ${which}${sel === which ? ' sel' : ''}" data-act="diaper" data-arg="${which}">`
-    + (sel === which ? `${icons.tick}<span>${word} ${Fmt.time(active.timeMs)}</span>` : `<span class="dts">${mark}</span><span>${word}</span>`) + '</button>';
+  const dbtn = (which, word) => {
+    const lit = !!active?.[which];
+    return `<button class="mid ${which}${lit ? ' sel' : ''}" data-act="diaper" data-arg="${which}">`
+      + (lit ? `${icons.tick}<span>${word} ${Fmt.time(active.timeMs)}</span>` : `<span class="dts">${dot(which)}</span><span>${word}</span>`) + '</button>';
+  };
   // Saved here but not confirmed by the server for a couple of seconds: the other phone doesn't
   // have it yet. Locking the phone now would hold it back until the app is opened again.
   const s = store.status();
   const waiting = s.unsentSince && now - s.unsentSince > 2000
     ? `<div class="sending">${s.online ? 'Sending to the other phone… keep the app open a moment' : 'Offline: this goes to the other phone once you’re back online'}</div>`
     : '';
-  return `<section class="panel">${waiting}${top}<div class="btns three">`
-    + dbtn('pee', dot('pee'), 'Pee') + dbtn('poop', dot('poop'), 'Poop') + dbtn('both', dot('pee') + dot('poop'), 'Both')
-    + '</div></section>';
+  return `<section class="panel">${waiting}${top}<div class="btns">${dbtn('pee', 'Pee')}${dbtn('poop', 'Poop')}</div></section>`;
 }
 
 // ---------- One day (from the calendar) ----------

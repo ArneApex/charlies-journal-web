@@ -256,27 +256,25 @@ export function startApp(store, { build }) {
 
     diaper(which) {
       const now = Date.now();
-      const pee = which !== 'poop';
-      const poop = which !== 'pee';
-      // Within 10 minutes of the last diaper, a tap changes that diaper instead of adding one:
-      // Pee, then Poop = one "Pee + poop"; Both, then Pee = just pee, so a wrong "Both" is put
-      // right with one tap.
+      const kind = which === 'poop' ? 'poop' : 'pee';
+      // Pee and Poop work like switches on the diaper of the last 15 minutes: tapping the other one
+      // adds it (one diaper with both), tapping a lit one takes it off again, and taking off the
+      // last one removes the diaper. With no diaper in the last 15 minutes, a tap logs a new one.
       const cur = activeDiaper(store.latestDiaper(), now);
-      if (cur) {
-        const next = cur.pee && cur.poop && !(pee && poop)
-          ? { ...cur, pee, poop }
-          : { ...cur, pee: cur.pee || pee, poop: cur.poop || poop };
-        if (next.pee === cur.pee && next.poop === cur.poop) {
-          toast(`${diaperLabel(cur)} already logged at ${Fmt.time(cur.timeMs)}`);
-          return;
-        }
-        store.put('diapers', next);
-        toast(`Changed to ${diaperLabel(next).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
+      if (!cur) {
+        const d = { id: uuid(), timeMs: now, pee: kind === 'pee', poop: kind === 'poop', note: '' };
+        store.put('diapers', d);
+        toast(`${diaperLabel(d)} logged at ${Fmt.time(d.timeMs)}`, 'Undo', () => store.remove('diapers', d.id));
         return;
       }
-      const d = { id: uuid(), timeMs: now, pee, poop, note: '' };
-      store.put('diapers', d);
-      toast(`${diaperLabel(d)} logged at ${Fmt.time(d.timeMs)}`, 'Undo', () => store.remove('diapers', d.id));
+      const next = { ...cur, [kind]: !cur[kind] };
+      if (!next.pee && !next.poop) {
+        store.remove('diapers', cur.id);
+        toast(`${diaperLabel(cur)} at ${Fmt.time(cur.timeMs)} removed`, 'Undo', () => store.put('diapers', cur));
+        return;
+      }
+      store.put('diapers', next);
+      toast(`Changed to ${diaperLabel(next).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
     },
 
     'add-menu'() {
