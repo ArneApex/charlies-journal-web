@@ -258,16 +258,20 @@ export function startApp(store, { build }) {
       const now = Date.now();
       const pee = which !== 'poop';
       const poop = which !== 'pee';
-      // Within 10 minutes of the last diaper, a tap changes that diaper instead of adding one.
+      // Within 10 minutes of the last diaper, a tap changes that diaper instead of adding one:
+      // Pee, then Poop = one "Pee + poop"; Both, then Pee = just pee, so a wrong "Both" is put
+      // right with one tap.
       const cur = activeDiaper(store.latestDiaper(), now);
       if (cur) {
-        const merged = { ...cur, pee: cur.pee || pee, poop: cur.poop || poop };
-        if (merged.pee === cur.pee && merged.poop === cur.poop) {
+        const next = cur.pee && cur.poop && !(pee && poop)
+          ? { ...cur, pee, poop }
+          : { ...cur, pee: cur.pee || pee, poop: cur.poop || poop };
+        if (next.pee === cur.pee && next.poop === cur.poop) {
           toast(`${diaperLabel(cur)} already logged at ${Fmt.time(cur.timeMs)}`);
           return;
         }
-        store.put('diapers', merged);
-        toast(`Changed to ${diaperLabel(merged).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
+        store.put('diapers', next);
+        toast(`Changed to ${diaperLabel(next).toLowerCase()}`, 'Undo', () => store.put('diapers', cur));
         return;
       }
       const d = { id: uuid(), timeMs: now, pee, poop, note: '' };
