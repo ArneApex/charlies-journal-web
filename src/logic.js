@@ -151,21 +151,12 @@ export function diaperEmoji(d) {
   return '🧷';
 }
 
-/** How long a diaper tap stays selected: another tap in this time changes the same diaper. */
-export const DIAPER_WINDOW_MS = 10 * 60000;
+/** How long a diaper stays selected: Pee and Poop tapped within this time are one diaper. */
+export const DIAPER_WINDOW_MS = 15 * 60000;
 
 /** The latest diaper if it's still selected, else null. */
 export function activeDiaper(latest, now) {
   return latest && latest.timeMs > now - DIAPER_WINDOW_MS && latest.timeMs <= now + 60000 ? latest : null;
-}
-
-/** Which quick button shows as selected for a diaper: 'pee', 'poop', 'both' or null. */
-export function diaperButton(d) {
-  if (!d) return null;
-  if (d.pee && d.poop) return 'both';
-  if (d.pee) return 'pee';
-  if (d.poop) return 'poop';
-  return null;
 }
 
 // ---------- Days ----------
