@@ -172,6 +172,10 @@ svg { fill: currentColor; flex: none; }
 .mitem .sides, .mitem .dts, .mitem .ni { width: 48px; justify-content: center; }
 .mitem .sc { width: 18px; height: 18px; font-size: 11px; }
 .list.today { padding-top: 6px; }
+/* Before 6 in the morning: the line between today's entries and the day before's */
+.daysep { display: flex; align-items: baseline; gap: 12px; margin: 14px 20px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.daysep .dsd { flex: 1; min-width: 0; color: var(--on-var); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daysep .dss { flex: none; color: var(--on-var); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pad > .hero { padding: 6px 4px 0; }
 .pad > .hero .hbig { font-size: 56px; line-height: 62px; letter-spacing: -1.5px; }
 .pad > .hero .hbig span { font-size: 22px; }

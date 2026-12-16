@@ -184,6 +184,16 @@ function stripHtml(c) {
     + `<div class="sdots">${marks}</div><div class="saxis">${labels}<i class="st now">now</i></div></div>`;
 }
 
+/** Until this hour, Today also lists the day before: at 2 at night, the evening still matters. */
+const NIGHT_UNTIL_HOUR = 6;
+
+/** The line between today's entries and the day before's, with that day's totals. */
+function yesterdayLine(e, now) {
+  const s = summary(e.feeds, e.diapers, now);
+  const totals = [`${s.feeds} ${s.feeds === 1 ? 'feed' : 'feeds'}`, ...(s.feedMs ? [Fmt.durShort(s.feedMs)] : []), `${s.pees} pee`, `${s.poops} poop`];
+  return `<div class="daysep"><span class="dsd">Yesterday</span><span class="dss">${totals.join(' · ')}</span></div>`;
+}
+
 export function today(c) {
   const { store, now } = c;
   const day = startOfDay(now);
@@ -192,6 +202,10 @@ export function today(c) {
   const e = entriesHtml(c, day, addDays(day, 1), true);
   const s = summary(e.feeds, e.diapers, now);
   const running = store.runningFeed();
+  // Before 6 in the morning the day before follows today's entries, under a line with its totals.
+  const y = new Date(now).getHours() < NIGHT_UNTIL_HOUR ? entriesHtml(c, addDays(day, -1), day, true) : null;
+  const earlier = y?.count ? yesterdayLine(y, now) + `<div class="list">${y.html}</div>` : '';
+  const empty = y?.count ? 'Nothing logged since midnight yet.' : 'Nothing logged yet today. Use the buttons below.';
   // The screen opens on the one number people look for: time since the last feed, or the running
   // clock. The date, the age and the open notes share one line above it.
   return `<header class="bhdr"><span class="bdate">${Fmt.shortDate(day)}${age ? ` · ${esc(age)}` : ''}</span>${openNotesChip(store.memos())}`
@@ -199,7 +213,8 @@ export function today(c) {
     + (c.menu ? addMenu(day) : '') + '</header>'
     + statusBanner(store)
     + `<div class="pad">${running ? runningHtml(running, now) : lastFeedHtml(c)}${stripHtml(c)}${summaryRow(s)}</div>`
-    + (e.count ? `<div class="list today">${e.html}</div>` : '<p class="empty">Nothing logged yet today. Use the buttons below.</p>');
+    + (e.count ? `<div class="list today">${e.html}</div>` : `<p class="empty">${empty}</p>`)
+    + earlier;
 }
 
 /** What + offers: things logged after the fact, at a time of your choosing. */
