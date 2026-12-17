@@ -4,7 +4,7 @@ import * as V from './views.js';
 import { derive, initSheet, readSheet, sheetHtml } from './sheets.js';
 import {
   activeDiaper, addDays, addMonths, canContinue, continued, currentSide, dayText, diaperLabel,
-  durationMs, Fmt, leftNow, newFeed, otherSide, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
+  durationMs, Fmt, isBottle, leftNow, newFeed, otherSide, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
 } from './logic.js';
 
 const SINCE_KEY = 'cj-since';
@@ -136,7 +136,7 @@ export function startApp(store, { build }) {
   // ---------- Sheets ----------
 
   function openSheet(kind, original, dayMs) {
-    ui.sheet = initSheet(kind, original, dayMs, Date.now());
+    ui.sheet = initSheet(kind, original, dayMs, Date.now(), store.latestBottle()?.bottleMl ?? 0);
     renderSheet(true);
   }
 
@@ -179,7 +179,7 @@ export function startApp(store, { build }) {
     readSheet(s, form);
     const d = derive(s);
     if (d.problem || d.empty || !d.result) return;
-    store.put(s.kind, d.result);
+    store.put(s.storeKind || s.kind, d.result);
     closeSheet();
   }
 
@@ -187,9 +187,10 @@ export function startApp(store, { build }) {
     const s = ui.sheet;
     if (!s?.original) return;
     const original = s.original;
-    store.remove(s.kind, original.id);
+    const kind = s.storeKind || s.kind;
+    store.remove(kind, original.id);
     closeSheet();
-    toast('Deleted', 'Undo', () => store.put(s.kind, original));
+    toast('Deleted', 'Undo', () => store.put(kind, original));
   }
 
   // Keeps a sheet above the keyboard.
@@ -291,7 +292,28 @@ export function startApp(store, { build }) {
       const [kind, id] = arg.split(':');
       const o = store.get(kind, id);
       if (!o || o.deleted) return;
-      openSheet(kind, o, startOfDay(kind === 'feeds' ? o.startMs : o.timeMs));
+      openSheet(kind === 'feeds' && isBottle(o) ? 'bottle' : kind, o, startOfDay(kind === 'feeds' ? o.startMs : o.timeMs));
+    },
+
+    bottle() {
+      openSheet('bottle', null, startOfDay(Date.now()));
+    },
+
+    'bottle-ml'(value) {
+      const form = sheetRoot.querySelector('form');
+      if (!ui.sheet || !form) return;
+      readSheet(ui.sheet, form);
+      ui.sheet.ml = Number(value) || 0;
+      renderSheet();
+    },
+
+    'bottle-step'(delta) {
+      const form = sheetRoot.querySelector('form');
+      if (!ui.sheet || !form) return;
+      readSheet(ui.sheet, form);
+      const ml = ui.sheet.ml;
+      ui.sheet.ml = ml <= 0 ? 40 : Math.min(300, Math.max(5, ml + Number(delta)));
+      renderSheet();
     },
 
     'open-day'(ms) {

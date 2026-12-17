@@ -2,8 +2,8 @@
 
 import { icons } from './icons.js';
 import {
-  activeDiaper, addDays, addMonths, BOTH, canContinue, currentSide, dayKey, diaperLabel, durationMs,
-  Fmt, gaps, hasDuration, leftNow, otherSide, rightNow, sideLabel, sinceMs, split, startOfDay, summary,
+  activeDiaper, addDays, addMonths, BOTH, bottleText, canContinue, currentSide, dayKey, diaperLabel, durationMs,
+  Fmt, gaps, hasDuration, isBottle, leftNow, otherSide, rightNow, sideLabel, sinceMs, split, startOfDay, summary,
 } from './logic.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -41,9 +41,13 @@ export function sideTime(ms) {
 const span = (a, b, side) => `${Fmt.time(a)}<i> – </i>${b == null ? `<span class="nowt ${side === 'R' ? 'sr' : 'sl'}">now</span>` : Fmt.time(b)}`;
 
 function summaryRow(s) {
-  const lr = s.leftMs + s.rightMs > 0
+  let lr = s.leftMs + s.rightMs > 0
     ? `<div class="tl lrs">${chip('L')}<span>${Fmt.durShort(s.leftMs)}</span>${chip('R')}<span>${Fmt.durShort(s.rightMs)}</span></div>`
-    : `<div class="tl">${!s.feeds ? 'no feeds yet' : s.feedMs ? 'sides not noted' : 'times not noted'}</div>`;
+    : !s.feeds || s.feeds > s.bottles ? `<div class="tl">${!s.feeds ? 'no feeds yet' : s.feedMs ? 'sides not noted' : 'times not noted'}</div>` : '';
+  // Bottles count as feeds above; here how much they held.
+  if (s.bottles) {
+    lr += `<div class="tl lrs bt">${icons.bottleSmall}<span>${s.bottleMl ? `${s.bottleMl} ml` : `${s.bottles} ${s.bottles === 1 ? 'bottle' : 'bottles'}`}</span></div>`;
+  }
   return '<div class="tiles">'
     + `<div class="tile t-feed"><div class="tv"><b>${s.feeds}</b><span>${s.feeds === 1 ? 'feed' : 'feeds'}${s.feeds && s.feedMs ? ' · ' + Fmt.durShort(s.feedMs) : ''}</span></div>${lr}</div>`
     + `<div class="tile"><div class="tv">${dot('pee')}<b>${s.pees}</b></div><div class="tl">pee</div></div>`
@@ -51,6 +55,7 @@ function summaryRow(s) {
 }
 
 function feedRow(f, now, gapMs, fromEnd, gapAbove) {
+  if (isBottle(f)) return bottleRow(f, gapMs, fromEnd, gapAbove);
   const end = f.endMs;
   const live = end == null;
   const times = live || end > f.startMs ? span(f.startMs, end, currentSide(f)) : Fmt.time(f.startMs);
@@ -65,6 +70,17 @@ function feedRow(f, now, gapMs, fromEnd, gapAbove) {
     + `<span class="l1">${f.sides ? chips(f.sides) : '<span>Feed</span>'}${multi ? `<span class="l2">L ${Fmt.durShort(sp[0])} · R ${Fmt.durShort(sp[1])}</span>` : ''}</span>`
     + (f.note.trim() ? `<span class="l3">${esc(f.note)}</span>` : '')
     + `</span>${hasDuration(f) ? `<span class="dur">${Fmt.dur(durationMs(f, now))}</span>` : ''}</span>${gapAbove ? '' : gap}</button>`;
+}
+
+/** A bottle: the time, "Bottle" and how much on the right, like a feed's length. */
+function bottleRow(f, gapMs, fromEnd, gapAbove) {
+  const gap = gapMs != null && gapMs > 0
+    ? `<span class="gap${gapAbove ? ' above' : ''}">${Fmt.durShort(gapMs)}${fromEnd ? ' break' : ' after previous'}</span>` : '';
+  return `<button class="row feed" data-act="edit" data-arg="feeds:${esc(f.id)}">${gapAbove ? gap : ''}`
+    + `<span class="rmain"><span class="tm">${Fmt.time(f.startMs)}</span><span class="rb">`
+    + `<span class="l1"><span class="bi">${icons.bottleSmall}</span><span>Bottle</span></span>`
+    + (f.note.trim() ? `<span class="l3">${esc(f.note)}</span>` : '')
+    + `</span>${f.bottleMl > 0 ? `<span class="dur">${f.bottleMl} ml</span>` : ''}</span>${gapAbove ? '' : gap}</button>`;
 }
 
 function diaperRow(d) {
@@ -129,6 +145,12 @@ function lastFeedHtml(c) {
   const end = last.endMs;
   const side = currentSide(last);
   const [num, unit] = agoParts(now - sinceMs(last, fromEnd));
+  if (isBottle(last)) {
+    return '<div class="hero"><div class="hk">Last feed</div>'
+      + `<div class="hbig">${num}${unit ? `<span>${unit}</span>` : ''}</div>`
+      + `<div class="hsub"><span class="tn">${Fmt.time(last.startMs)}</span><i class="sep">·</i>`
+      + `<span class="hg"><span class="bi">${icons.bottleSmall}</span><span class="on">${bottleText(last).toLowerCase()}</span></span></div></div>`;
+  }
   const detail = end != null && end > last.startMs
     ? `<span class="tn">${span(last.startMs, end)}</span><i>·</i><span>${Fmt.dur(end - last.startMs)}</span>` : `<span class="tn">${Fmt.time(last.startMs)}</span>`;
   return '<div class="hero">'
@@ -159,8 +181,10 @@ function stripHtml(c) {
   const from = now - STRIP_MS;
   const pct = (ms) => ((Math.max(from, Math.min(now, ms)) - from) / STRIP_MS * 100).toFixed(2);
   const blocks = store.feedsBetween(from - STRIP_MS, now + 1)
-    .filter((f) => (f.endMs ?? now) > from)
+    .filter((f) => (f.endMs ?? now) > from || (isBottle(f) && f.startMs >= from))
     .map((f) => {
+      // A bottle is a moment: a short green mark.
+      if (isBottle(f)) return `<i class="sb bt" style="left:calc(${pct(f.startMs)}% - 2px)"></i>`;
       const a = Math.max(from, f.startMs);
       const b = Math.min(now, f.endMs ?? now);
       const both = f.sides === BOTH || (f.sides.includes('L') && f.sides.includes('R'));
@@ -222,6 +246,7 @@ function addMenu(day) {
   const item = (kind, mark, label) => `<button class="mitem" data-act="add" data-arg="${kind}:${day}">${mark}<span>${label}</span></button>`;
   return `<div class="addmenu" role="menu">`
     + item('feeds', `<span class="sides">${chip('L')}${chip('R')}</span>`, 'Feed')
+    + item('bottle', `<span class="bi">${icons.bottle}</span>`, 'Bottle')
     + item('diapers', `<span class="dts">${dot('pee')}${dot('poop')}</span>`, 'Diaper')
     + item('notes', `<span class="ni">${icons.note}</span>`, 'Note') + '</div>';
 }
@@ -237,13 +262,16 @@ export function panel(c) {
     top = `<div class="btns"><button class="big start ${to === 'L' ? 'sl' : 'sr'}" data-act="switch">${icons.swap}<span>Switch to ${sideLabel(to)}</span></button>`
       + `<button class="big stop" data-act="stop">${icons.stop}<span>Stop</span></button></div>`;
   } else {
-    const last = store.latestFeed();
-    const lastSide = last ? currentSide(last) : null;
-    // Within 10 minutes of a stop, starting again continues the same feed.
-    const verb = canContinue(last, now) ? 'Continue' : 'Start';
-    const start = (side) => `<button class="big start ${side === 'L' ? 'sl' : 'sr'}" data-act="start" data-arg="${side}">${icons.play}`
-      + `<span>${verb} ${sideLabel(side)}${lastSide === side ? '<small>used last</small>' : ''}</span></button>`;
-    top = `<div class="btns">${start('L')}${start('R')}</div>`;
+    // Left, Right and Bottle. The play icon says "start"; within 10 minutes of a stop the line
+    // under the side says "continue", since starting again continues that feed.
+    const continuing = canContinue(store.latestFeed(), now);
+    const lastSide = store.lastSideUsed();
+    const start = (side) => {
+      const hint = continuing ? 'continue' : lastSide === side ? 'used last' : '';
+      return `<button class="big start ${side === 'L' ? 'sl' : 'sr'}" data-act="start" data-arg="${side}" aria-label="${continuing ? 'Continue' : 'Start'} ${sideLabel(side)}">${icons.play}`
+        + `<span>${sideLabel(side)}${hint ? `<small>${hint}</small>` : ''}</span></button>`;
+    };
+    top = `<div class="btns">${start('L')}${start('R')}<button class="big bottle" data-act="bottle">${icons.bottle}<span>Bottle</span></button></div>`;
   }
   // Pee and Poop light up for the diaper of the last 15 minutes: tapping the other one adds it to
   // that diaper, tapping a lit one takes it off again.

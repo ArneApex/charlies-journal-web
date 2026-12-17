@@ -55,6 +55,23 @@ export class Cache {
     return best;
   }
 
+  /** The side the last breastfeed ended on ('L' or 'R'). Bottles and feeds without a side are skipped. */
+  lastSideUsed() {
+    let best = null;
+    for (const f of this.live('feeds')) {
+      if (f.bottleMl != null || !f.sides || f.sides === 'B') continue;
+      if (!best || f.startMs > best.startMs) best = f;
+    }
+    return best ? best.sides.slice(-1) : null;
+  }
+
+  /** The last bottle with an amount, for the bottle sheet's starting amount. */
+  latestBottle() {
+    let best = null;
+    for (const f of this.live('feeds')) if (f.bottleMl > 0 && (!best || f.startMs > best.startMs)) best = f;
+    return best;
+  }
+
   latestDiaper() {
     let best = null;
     for (const d of this.live('diapers')) if (!best || d.timeMs > best.timeMs) best = d;
@@ -71,11 +88,15 @@ export class Cache {
 /** Firestore document fields for an entry. The Android app writes exactly the same shape. */
 export function toFields(kind, o) {
   switch (kind) {
-    case 'feeds':
-      return {
+    case 'feeds': {
+      const f = {
         startMs: o.startMs, endMs: o.endMs ?? null, sides: o.sides || '', leftMs: o.leftMs || 0,
         rightMs: o.rightMs || 0, sideSinceMs: o.sideSinceMs ?? null, note: o.note || '',
       };
+      // Only bottles carry an amount (0 = not noted); breastfeeds look as they always did.
+      if (o.bottleMl != null) f.bottleMl = o.bottleMl;
+      return f;
+    }
     case 'diapers':
       return { timeMs: o.timeMs, pee: !!o.pee, poop: !!o.poop, note: o.note || '' };
     case 'notes':
@@ -98,6 +119,7 @@ export function fromFields(kind, id, d) {
       return {
         ...base, startMs: num(d.startMs), endMs: numOrNull(d.endMs), sides: d.sides || '',
         leftMs: num(d.leftMs), rightMs: num(d.rightMs), sideSinceMs: numOrNull(d.sideSinceMs), note: d.note || '',
+        bottleMl: numOrNull(d.bottleMl),
       };
     case 'diapers':
       return { ...base, timeMs: num(d.timeMs), pee: !!d.pee, poop: !!d.poop, note: d.note || '' };

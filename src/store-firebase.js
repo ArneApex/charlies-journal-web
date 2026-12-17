@@ -238,6 +238,8 @@ export function createFirebaseStore(config, journalId) {
     runningFeed: () => cache.runningFeed(),
     latestFeed: () => cache.latestFeed(),
     latestDiaper: () => cache.latestDiaper(),
+    lastSideUsed: () => cache.lastSideUsed(),
+    latestBottle: () => cache.latestBottle(),
     feedBefore: (ms) => cache.feedBefore(ms),
     get: (kind, id) => cache.get(kind, id),
     journal: () => cache.journal || {},
