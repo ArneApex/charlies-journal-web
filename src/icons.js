@@ -1,6 +1,14 @@
 // Small inline icons (Material shapes), so the app needs no icon font.
 const svg = (d, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${d}"/></svg>`;
 
+/** A baby bottle, half full (the Android app draws the same shape). */
+const BOTTLE = 'M12 1c-.83 0-1.5.67-1.5 1.5V5h3V2.5C13.5 1.67 12.83 1 12 1z'
+  + 'M9 5.5h6a1 1 0 0 1 1 1V8H8V6.5a1 1 0 0 1 1-1z'
+  + 'M9.5 8.5h5A2.5 2.5 0 0 1 17 11v9.5a2.5 2.5 0 0 1-2.5 2.5h-5A2.5 2.5 0 0 1 7 20.5V11a2.5 2.5 0 0 1 2.5-2.5z'
+  + 'M10 10.5h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z'
+  + 'M9 15.5h6v5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z';
+const bottle = (size) => `<svg class="bot" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path fill-rule="evenodd" d="${BOTTLE}"/></svg>`;
+
 export const icons = {
   home: svg('M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'),
   calendar: svg('M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z'),
@@ -21,4 +29,6 @@ export const icons = {
   chevron: svg('M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6z', 18),
   plus: svg('M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z', 22),
   tick: svg('M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z', 18),
+  bottle: bottle(24),
+  bottleSmall: bottle(16),
 };
