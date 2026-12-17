@@ -1,6 +1,7 @@
-// The edit sheets that slide up from the bottom: feed, diaper, timed note, general note.
+// The edit sheets that slide up from the bottom: feed, bottle, diaper, timed note, general note.
 // Same rules as the Android dialogs.
 
+import { icons } from './icons.js';
 import { esc } from './views.js';
 import {
   at, BOTH, dayKey, defaultTime, edited, editedRunning, Fmt, hhmm, normalizeEnd, sidesShort, uuid,
@@ -8,8 +9,21 @@ import {
 
 const MIN = 60000;
 
-/** A fresh sheet for adding (original = null) or editing an entry. */
-export function initSheet(kind, original, dayMs, now) {
+/** Amounts offered as one-tap chips in the bottle sheet, in ml. */
+export const BOTTLE_AMOUNTS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 150];
+
+/**
+ * A fresh sheet for adding (original = null) or editing an entry. A bottle is a feed, so its
+ * sheet saves to 'feeds' ([storeKind]); a new one starts at [lastMl] (the last bottle's amount).
+ */
+export function initSheet(kind, original, dayMs, now, lastMl = 0) {
+  if (kind === 'bottle') {
+    const t = original ? original.startMs : defaultTime(dayMs, now);
+    return {
+      kind, storeKind: 'feeds', original, openedAt: now, day: dayKey(t), time: hhmm(t),
+      ml: original ? original.bottleMl ?? 0 : lastMl > 0 ? lastMl : 40, note: original ? original.note : '',
+    };
+  }
   if (kind === 'feeds') {
     const running = !!original && original.endMs == null;
     const defEnd = defaultTime(dayMs, now);
@@ -34,6 +48,16 @@ export function initSheet(kind, original, dayMs, now) {
 
 /** What the sheet would save, plus any message to show. */
 export function derive(s) {
+  if (s.kind === 'bottle') {
+    const t = at(s.day, s.time);
+    if (t == null) return { problem: 'Pick a time', info: '' };
+    const problem = t > s.openedAt + MIN ? 'That time is in the future' : '';
+    const base = s.original || { id: uuid() };
+    return {
+      problem, info: '',
+      result: { ...base, startMs: t, endMs: t, sides: '', leftMs: 0, rightMs: 0, sideSinceMs: null, note: s.note.trim(), bottleMl: s.ml },
+    };
+  }
   if (s.kind === 'feeds') {
     const start = at(s.startDay, s.startTime);
     if (start == null) return { problem: 'Pick a start time', info: '' };
@@ -90,7 +114,16 @@ const timeInput = (name, value) => `<input type="time" name="${name}" value="${e
 export function sheetHtml(s) {
   let title;
   let body;
-  if (s.kind === 'feeds') {
+  if (s.kind === 'bottle') {
+    title = `<span class="bi">${icons.bottle}</span>${s.original ? 'Edit bottle' : 'Bottle'}`;
+    const step = (d, label, aria, off) => `<button type="button" class="step" data-act="bottle-step" data-arg="${d}" aria-label="${aria}"${off ? ' disabled' : ''}>${label}</button>`;
+    body = '<div class="amount">' + step(-5, '−', '5 ml less', s.ml === 5)
+      + `<b${s.ml > 0 ? '' : ' class="nn"'}>${s.ml > 0 ? `${s.ml} ml` : 'Amount not noted'}</b>` + step(5, '+', '5 ml more', s.ml >= 300) + '</div>'
+      + '<div class="chips scroll">' + BOTTLE_AMOUNTS.map((a) => chip(s.ml === a, 'bottle-ml', String(a), String(a))).join('')
+      + chip(s.ml === 0, 'bottle-ml', '0', 'Not noted') + '</div>'
+      + `<div class="frow"><span class="fl">Time</span>${dateInput('day', s.day)}${timeInput('time', s.time)}</div>`
+      + `<label class="field"><span>Note</span><textarea name="note" rows="2" placeholder="e.g. pumped milk">${esc(s.note)}</textarea></label>`;
+  } else if (s.kind === 'feeds') {
     title = !s.original ? 'Add feed' : s.running ? 'Running feed' : 'Edit feed';
     const sides = s.sides;
     const extra = sides.length > 2 && sides !== BOTH ? chip(true, 'sheet-side', sides, sidesShort(sides)) : '';
@@ -120,14 +153,18 @@ export function sheetHtml(s) {
     body = `<label class="field"><span>Note</span><textarea name="text" rows="9" placeholder="e.g. Questions for the nurse">${esc(s.text)}</textarea></label>`;
   }
   return '<div class="backdrop" data-act="sheet-cancel"></div>'
-    + `<form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}" onsubmit="return false"><div class="grab"></div><h2>${title}</h2>`
+    + `<form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]*>/g, ''))}" onsubmit="return false"><div class="grab"></div><h2>${title}</h2>`
     + body + '<p class="error" data-derived="problem"></p>' + actions(!!s.original) + '</form>';
 }
 
 /** Copies what's typed in the sheet back into its state. */
 export function readSheet(s, form) {
   const v = (name) => form.elements.namedItem(name)?.value;
-  if (s.kind === 'feeds') {
+  if (s.kind === 'bottle') {
+    s.day = v('day') ?? s.day;
+    s.time = v('time') ?? s.time;
+    s.note = v('note') ?? s.note;
+  } else if (s.kind === 'feeds') {
     s.startDay = v('startDay') ?? s.startDay;
     s.startTime = v('startTime') ?? s.startTime;
     if (!s.running) s.endTime = v('endTime') ?? s.endTime;
