@@ -12,7 +12,19 @@ export const otherSide = (s) => (s === 'L' ? 'R' : 'L');
 export const currentSide = (f) => (f.sides === BOTH ? null : f.sides.slice(-1) || null);
 export const firstSide = (f) => (f.sides === BOTH ? null : f.sides.charAt(0) || null);
 
-export const durationMs = (f, now) => Math.max(0, (f.endMs ?? now) - f.startMs);
+/** From the start to the end (or now), pauses included. */
+export const spanMs = (f, now) => Math.max(0, (f.endMs ?? now) - f.startMs);
+
+/**
+ * How long he fed: the time on each side together. When a stopped feed was picked up again, the
+ * pause in between doesn't count. A feed without a split (entered by hand) counts from start to end.
+ */
+export function durationMs(f, now) {
+  const span = spanMs(f, now);
+  const live = f.endMs == null && currentSide(f) != null;
+  if (!live && (f.leftMs || 0) + (f.rightMs || 0) <= 0) return span;
+  return Math.min(span, Math.max(0, leftNow(f, now) + rightNow(f, now)));
+}
 
 /** True when an end time was recorded (not just "fed at 06:00"). */
 export const hasDuration = (f) => f.endMs == null || f.endMs > f.startMs;
@@ -78,8 +90,8 @@ export function canContinue(f, now) {
 }
 
 /**
- * The same feed again, now on `side`. The pause counts in the feed's total time, but not in the
- * time per side.
+ * The same feed again, now on `side`. The pause doesn't count in the feed's length (durationMs)
+ * or in the time per side.
  */
 export function continued(f, side, now) {
   let leftMs = f.leftMs;

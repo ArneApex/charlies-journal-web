@@ -152,7 +152,7 @@ function lastFeedHtml(c) {
       + `<span class="hg"><span class="bi">${icons.bottleSmall}</span><span class="on">${bottleText(last).toLowerCase()}</span></span></div></div>`;
   }
   const detail = end != null && end > last.startMs
-    ? `<span class="tn">${span(last.startMs, end)}</span><i>·</i><span>${Fmt.dur(end - last.startMs)}</span>` : `<span class="tn">${Fmt.time(last.startMs)}</span>`;
+    ? `<span class="tn">${span(last.startMs, end)}</span><i>·</i><span>${Fmt.dur(durationMs(last, now))}</span>` : `<span class="tn">${Fmt.time(last.startMs)}</span>`;
   return '<div class="hero">'
     + `<div class="hk">Last feed ${fromEnd ? 'ended' : 'started'}</div>`
     + `<div class="hbig">${num}${unit ? `<span>${unit}</span>` : ''}</div>`

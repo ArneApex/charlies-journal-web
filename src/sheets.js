@@ -4,7 +4,7 @@
 import { icons } from './icons.js';
 import { esc } from './views.js';
 import {
-  at, BOTH, dayKey, defaultTime, edited, editedRunning, Fmt, hhmm, normalizeEnd, sidesShort, uuid,
+  at, BOTH, dayKey, defaultTime, durationMs, edited, editedRunning, Fmt, hhmm, normalizeEnd, sidesShort, uuid,
 } from './logic.js';
 
 const MIN = 60000;
@@ -65,17 +65,21 @@ export function derive(s) {
     let problem = '';
     if (start > s.openedAt + MIN) problem = 'The start is in the future';
     else if (end != null && end - start > 12 * 3600000) problem = 'That’s more than 12 hours, check the times';
-    let info = '';
-    if (end != null) {
-      if (end === start) info = 'No end time, just the start';
-      else if (dayKey(end) !== dayKey(start)) info = 'Ends the next day · ' + Fmt.dur(end - start);
-      else info = 'Duration ' + Fmt.dur(end - start);
-    }
     const note = s.note.trim();
     const o = s.original;
     const result = !o
       ? { id: uuid(), startMs: start, endMs: end ?? start, sides: s.sides, leftMs: 0, rightMs: 0, sideSinceMs: null, note }
       : o.endMs == null ? editedRunning(o, start, note) : edited(o, start, end ?? start, s.sides, note);
+    let info = '';
+    if (end != null) {
+      // A feed that was picked up again after a stop: the pause doesn't count.
+      const fed = durationMs(result, end);
+      const paused = end - start - fed;
+      const length = Fmt.dur(fed) + (paused >= MIN ? ` (paused ${Fmt.dur(paused)})` : '');
+      if (end === start) info = 'No end time, just the start';
+      else if (dayKey(end) !== dayKey(start)) info = 'Ends the next day · ' + length;
+      else info = 'Duration ' + length;
+    }
     return { problem, info, result };
   }
   if (s.kind === 'diapers') {
