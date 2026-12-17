@@ -135,6 +135,15 @@ export function editedRunning(old, newStart, note) {
   return { ...old, startMs: newStart, leftMs: left, rightMs: right, note };
 }
 
+// ---------- Bottles ----------
+// A bottle is a feed with an amount (bottleMl; 0 = not noted). It's a moment (its end is its
+// start) without sides, and counts as a feed everywhere: time since, breaks, the day's count.
+
+export const isBottle = (f) => f != null && f.bottleMl != null;
+
+/** "Bottle 40 ml", or "Bottle" when the amount wasn't noted. */
+export const bottleText = (f) => (f.bottleMl > 0 ? `Bottle ${f.bottleMl} ml` : 'Bottle');
+
 // ---------- Diapers ----------
 
 export function diaperLabel(d) {
@@ -178,6 +187,8 @@ export function summary(feeds, diapers, now) {
     pees: diapers.filter((d) => d.pee).length,
     poops: diapers.filter((d) => d.poop).length,
     diapers: diapers.length,
+    bottles: feeds.filter(isBottle).length,
+    bottleMl: feeds.reduce((sum, f) => sum + (f.bottleMl > 0 ? f.bottleMl : 0), 0),
   };
 }
 
@@ -347,6 +358,7 @@ export function dayText(dayMs, feeds, diapers, notes, birthKey, now) {
   lines.push(`Charlie — ${Fmt.longDate(dayMs)}${age ? ` (${age})` : ''}`);
   let feedLine = `Feeds: ${s.feeds} · ${Fmt.dur(s.feedMs)}`;
   if (s.leftMs + s.rightMs > 0) feedLine += ` (L ${Fmt.durShort(s.leftMs)} · R ${Fmt.durShort(s.rightMs)})`;
+  if (s.bottles) feedLine += ` · ${s.bottles} ${s.bottles === 1 ? 'bottle' : 'bottles'}${s.bottleMl ? ` (${s.bottleMl} ml)` : ''}`;
   lines.push(feedLine);
   lines.push(`Diapers: ${s.diapers} (pee ${s.pees} · poop ${s.poops})`);
   lines.push('');
@@ -356,7 +368,10 @@ export function dayText(dayMs, feeds, diapers, notes, birthKey, now) {
     ...notes.map((n) => ({ t: n.timeMs, n })),
   ].sort((a, b) => a.t - b.t);
   for (const e of entries) {
-    if (e.f) {
+    if (e.f && isBottle(e.f)) {
+      const base = `${hhmm(e.f.startMs)} 🍼 ${bottleText(e.f)}`;
+      lines.push(e.f.note.trim() ? `${base} · ${e.f.note.trim()}` : base);
+    } else if (e.f) {
       const f = e.f;
       const times = f.endMs == null ? `${hhmm(f.startMs)}–now`
         : f.endMs > f.startMs ? `${hhmm(f.startMs)}–${hhmm(f.endMs)}` : hhmm(f.startMs);
