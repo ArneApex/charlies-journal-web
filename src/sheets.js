@@ -4,7 +4,7 @@
 import { icons } from './icons.js';
 import { esc } from './views.js';
 import {
-  at, BOTH, dayKey, defaultTime, durationMs, edited, editedRunning, Fmt, hhmm, normalizeEnd, sidesShort, uuid,
+  addDays, at, BOTH, dayKey, defaultTime, durationMs, edited, editedRunning, Fmt, hhmm, normalizeEnd, parseDayKey, sidesShort, uuid,
 } from './logic.js';
 
 const MIN = 60000;
@@ -159,6 +159,32 @@ export function sheetHtml(s) {
   return '<div class="backdrop" data-act="sheet-cancel"></div>'
     + `<form class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title.replace(/<[^>]*>/g, ''))}" onsubmit="return false"><div class="grab"></div><h2>${title}</h2>`
     + body + '<p class="error" data-derived="problem"></p>' + actions(!!s.original) + '</form>';
+}
+
+/**
+ * Picking a time that hasn't come yet today means last night, so the day moves back one: at 01:30,
+ * 23:00 is yesterday at 23:00. A later pick undoes that move first, so 23:00 and then 01:00 lands
+ * on today again. A date changed by hand stays as chosen. Call after readSheet, with the field that
+ * changed.
+ */
+export function pastDay(s, form, target) {
+  const [dayName, timeName] = s.kind === 'feeds' ? ['startDay', 'startTime'] : ['day', 'time'];
+  if (!(dayName in s) || !target?.name) return;
+  if (target.name === dayName) {
+    s.movedBack = false;
+    return;
+  }
+  if (target.name !== timeName) return;
+  const now = Date.now();
+  let day = s.movedBack ? dayKey(addDays(parseDayKey(s[dayName]), 1)) : s[dayName];
+  const t = at(day, s[timeName]);
+  s.movedBack = t != null && day === dayKey(now) && t > now + MIN;
+  if (s.movedBack) day = dayKey(addDays(parseDayKey(day), -1));
+  if (day !== s[dayName]) {
+    s[dayName] = day;
+    const el = form.elements.namedItem(dayName);
+    if (el) el.value = day;
+  }
 }
 
 /** Copies what's typed in the sheet back into its state. */

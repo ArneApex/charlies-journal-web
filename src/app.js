@@ -1,7 +1,7 @@
 // The app itself: which screen is showing, what each button does, the sheets and the Undo bar.
 
 import * as V from './views.js';
-import { derive, initSheet, readSheet, sheetHtml } from './sheets.js';
+import { derive, initSheet, pastDay, readSheet, sheetHtml } from './sheets.js';
 import {
   activeDiaper, addDays, addMonths, canContinue, continued, currentSide, dayText, diaperLabel,
   durationMs, Fmt, isBottle, leftNow, newFeed, otherSide, rightNow, startOfDay, startOfMonth, stopped, switchTo, uuid,
@@ -432,6 +432,7 @@ export function startApp(store, { build }) {
     const form = ev.target.closest('form');
     if (form && ui.sheet && sheetRoot.contains(form)) {
       readSheet(ui.sheet, form);
+      pastDay(ui.sheet, form, ev.target);
       updateDerived();
     } else if (form?.dataset.form === 'signin') {
       ui.signin.email = form.elements.email.value;
@@ -440,6 +441,14 @@ export function startApp(store, { build }) {
   });
 
   document.addEventListener('change', (ev) => {
+    // iPhone time wheels may only report the new time when they close.
+    const form = ev.target.closest('form');
+    if (form && ui.sheet && sheetRoot.contains(form)) {
+      readSheet(ui.sheet, form);
+      pastDay(ui.sheet, form, ev.target);
+      updateDerived();
+      return;
+    }
     const el = ev.target.closest('[data-change]');
     if (el?.dataset.change === 'birth') store.setJournal({ birthDate: el.value || null });
   });
